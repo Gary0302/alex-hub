@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 裝在跑 hub 的那台：審查頁伺服器。__HOME__ 換成家目錄、__TAILSCALE_IP__ 換成這台的 `tailscale ip -4`。見 docs/setup.md -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>app.discordnotify.review</string>
+  <key>ProgramArguments</key><array>
+    <string>/usr/bin/python3</string><string>__HOME__/.claude/skills/discord-notify/review_server.py</string>
+    <string>__TAILSCALE_IP__</string><string>8799</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+</dict></plist>

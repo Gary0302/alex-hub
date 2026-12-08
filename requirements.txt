@@ -1,0 +1,3 @@
+discord.py>=2.7,<3
+# bin/reload（和 Discord /reload、儀表板的安全重載）重開之前會先跑測試，所以 pytest 是執行期需要的
+pytest>=8

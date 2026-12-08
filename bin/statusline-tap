@@ -1,0 +1,27 @@
+#!/bin/bash
+# 把 Claude Code 給 statusline 的 JSON 存一小份給 hub：面板的 cache 熱不熱、方案用量（hub/claude_state.py 讀）。
+# 由 ~/.claude/statusline-command.sh 在背景呼叫，stdin 是同一份 JSON。不花 token、不打任何指令進 session。
+# 只留下面這幾個欄位：不存 cwd、對話紀錄路徑、session 標題（可能是對話內容）。任何失敗都安靜結束，不能弄壞 statusline。
+dir="$HOME/.cache/alex-hub/statusline"
+# macOS 15 起內建 /usr/bin/jq；更早的系統用 Homebrew 的
+jq=$(command -v jq 2>/dev/null)
+for c in /usr/bin/jq /opt/homebrew/bin/jq /usr/local/bin/jq; do [[ -n "$jq" ]] && break; [[ -x "$c" ]] && jq="$c"; done
+[[ -n "$jq" ]] || exit 0
+input=$(cat)
+sid=$(printf '%s' "$input" | "$jq" -r '.session_id // empty' 2>/dev/null)
+[[ "$sid" =~ ^[0-9a-f-]{36}$ ]] || exit 0
+mkdir -p "$dir" 2>/dev/null || exit 0
+tmp="$dir/.$sid.$$"
+if printf '%s' "$input" | "$jq" -c '{
+      session_id, ts: now, model: .model.id, effort: .effort.level,
+      context_pct: .context_window.used_percentage, context_size: .context_window.context_window_size,
+      prompt_cache: (.prompt_cache | if type == "object" then
+        {warm, ttl, expires_at, recache_tokens_if_cold, hit_ratio, misses, last_miss_cause} else null end),
+      rate_limits: (.rate_limits | if type == "object" then
+        {five_hour: (.five_hour // null), seven_day: (.seven_day // null)} else null end)
+    }' > "$tmp" 2>/dev/null; then
+  mv -f "$tmp" "$dir/$sid.json"
+else
+  rm -f "$tmp"
+fi
+exit 0

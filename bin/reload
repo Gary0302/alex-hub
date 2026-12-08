@@ -1,0 +1,4 @@
+#!/bin/bash
+# 安全重載 alex-hub（檢查 → 備份 → 重開 → 驗收）。說明：bin/reload --help
+here="$(cd "$(dirname "$0")/.." && pwd)"
+exec "$here/.venv/bin/python" "$here/hub/reload.py" "$@"

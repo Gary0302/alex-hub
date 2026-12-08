@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Remote">
+<meta name="theme-color" content="#000000">
+<title>Remote</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+:root{color-scheme:dark;--fg:#d6d6d6;--mut:#8b8b90;--line:#2b2b2e;--panel:#141416;--on:#e8e8e8;--fs:12px;--lh:14px;--cols:80}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--fg);overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body,button,textarea{font:14px/1.3 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif}
+#app{position:fixed;inset:0 0 auto 0;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{appearance:none;border:0;background:none;color:inherit;padding:0;cursor:pointer;touch-action:manipulation}
+
+#bar{flex:none;display:flex;align-items:stretch;height:38px;background:var(--panel);border-bottom:1px solid var(--line)}
+#tabs{flex:1;min-width:0;display:flex;overflow-x:auto;scrollbar-width:none}
+#tabs::-webkit-scrollbar{display:none}
+#tabs button{flex:none;padding:0 14px;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap}
+#tabs button.on{color:var(--on);border-bottom-color:var(--on)}
+#side{flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;border-left:1px solid var(--line);font-size:12px;color:var(--mut);white-space:nowrap}
+#side a{color:inherit;text-decoration:none}
+#fit.on{color:var(--on);font-weight:600}
+#note{color:#ff8a80}
+#note:empty{display:none}
+#conn,#sstate{display:flex;align-items:center;gap:6px}
+#conn.bad,#sstate.bad{color:#ff8a80}
+#conn.warn,#sstate.ask{color:#ffcc66}
+#sstate.busy{color:#6cb6ff}
+#sstate.idle{color:#8fd694}
+/* 狀態點：綠＝閒著／已連線、藍＝執行中、黃＝等你、紅＝斷線、灰＝不知道 */
+.dot{flex:none;display:inline-block;width:7px;height:7px;border-radius:50%;background:#55555a}
+.ok>.dot,.idle>.dot,.dot.idle{background:#8fd694}
+.busy>.dot,.dot.busy{background:#6cb6ff}
+.ask>.dot,.warn>.dot,.dot.ask{background:#ffcc66}
+.bad>.dot{background:#ff8a80}
+#tabs button{display:flex;align-items:center;gap:6px}
+#tabs button.ask{color:#ffcc66}
+
+#term{flex:1;min-height:0;overflow:auto;background:#000;touch-action:pan-x pinch-zoom;font:var(--fs)/var(--lh) Menlo,ui-monospace,monospace;font-variant-ligatures:none;scrollbar-width:thin}
+#term.off{opacity:.45}
+#screen{position:relative;width:calc(var(--cols)*1ch);margin:0 auto}
+.r{height:var(--lh);white-space:pre;overflow:hidden}
+.b{display:inline-block;height:var(--lh)}
+.c{display:inline-block;text-align:center;background:inherit}
+#cursor{position:absolute;left:0;top:0;width:1ch;height:var(--lh);background:rgba(230,230,230,.55);pointer-events:none;display:none}
+
+#keys{flex:none;display:flex;overflow-x:auto;background:var(--panel);border-top:1px solid var(--line);scrollbar-width:none}
+#keys::-webkit-scrollbar{display:none}
+#keys button{flex:none;min-width:44px;height:38px;padding:0 10px;font:13px/1 Menlo,ui-monospace,monospace;color:var(--fg);border-right:1px solid var(--line);user-select:none;-webkit-user-select:none}
+#keys button:active{background:#2a2a2e}
+#keys button.on{background:var(--on);color:#000}
+
+#line{flex:none;display:flex;align-items:flex-end;gap:8px;padding:6px 8px;background:var(--panel);border-top:1px solid var(--line)}
+#box{flex:1;min-width:0;resize:none;max-height:30dvh;padding:7px 9px;font-size:16px;line-height:1.3;color:var(--on);background:#000;border:1px solid var(--line);border-radius:6px;outline:0}
+#box:focus{border-color:#58585e}
+#mode,#send,#up{flex:none;height:36px;padding:0 10px;font-size:13px;border:1px solid var(--line);border-radius:6px}
+#send{font-weight:600}
+#up:disabled{opacity:.5}
+body.live #send{display:none}
+#new{flex:none;padding:0 12px;color:var(--mut);border-left:1px solid var(--line);white-space:nowrap}
+#new.on{color:var(--on)}
+#newForm{flex:none;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+#newForm[hidden]{display:none}
+#newForm input{flex:1 1 140px;min-width:0;padding:6px 8px;font-size:16px;color:var(--on);background:#000;border:1px solid var(--line);border-radius:6px;outline:0}
+#newForm button{height:32px;padding:0 12px;border:1px solid var(--line);border-radius:6px}
+#newForm .hint{flex-basis:100%;color:var(--mut)}
+@media (pointer:fine){#keys button{height:30px}#bar{height:32px}#newForm input{font-size:13px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="bar">
+    <nav id="tabs"></nav>
+    <button id="new" type="button" title="開一個新的具名 session（跟 Discord 的 /session new 一樣，討論串開在 #status 底下）">＋ 新的</button>
+    <div id="side">
+      <span id="note" role="alert"></span>
+      <span id="sstate"></span>
+      <span id="conn"><i class="dot"></i><span id="connText">連線中</span></span>
+      <button id="fit" type="button" title="把這個 session 的視窗暫時改成這個螢幕的大小；離開 30 秒後自動還原">貼合</button>
+      <a href="/">Hub</a>
+    </div>
+  </header>
+  <form id="newForm" autocomplete="off" hidden>
+    <input id="newName" maxlength="20" placeholder="名字（小寫英數和 -）" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="名字">
+    <input id="newFolder" maxlength="200" placeholder="資料夾（~/code 底下，沒有就建；空白＝一般 session）" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="資料夾">
+    <button id="newGo" type="submit">開</button>
+    <button id="newCancel" type="button">取消</button>
+    <span class="hint">同名＝接回原本的對話。同時最多 10 個，記憶體或硬碟不夠會擋。</span>
+  </form>
+  <main id="term"><div id="screen"><div id="rows"></div><div id="cursor"></div></div></main>
+  <div id="keys">
+    <button type="button" data-k="Escape">Esc</button>
+    <button type="button" data-k="Up">↑</button>
+    <button type="button" data-k="Down">↓</button>
+    <button type="button" data-k="Enter">Enter</button>
+    <button type="button" data-t="1">1</button>
+    <button type="button" data-t="2">2</button>
+    <button type="button" data-t="3">3</button>
+    <button type="button" data-k="BSpace">⌫</button>
+    <button type="button" data-k="Left">←</button>
+    <button type="button" data-k="Right">→</button>
+    <button type="button" data-k="Tab">Tab</button>
+    <button type="button" data-k="BTab">⇧Tab</button>
+    <button type="button" data-k="PPage">PgUp</button>
+    <button type="button" data-k="NPage">PgDn</button>
+    <button type="button" data-k="C-c">^C</button>
+    <button type="button" id="ctrl">Ctrl</button>
+    <button type="button" data-k="M-Enter">換行</button>
+  </div>
+  <form id="line" autocomplete="off">
+    <textarea id="box" rows="1" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="輸入"></textarea>
+    <button id="up" type="button" title="把這台的檔案傳到 mini，存進這個 session 的工作目錄（同名不覆蓋）；也可以直接把檔案拖到畫面上、或貼上截圖">傳檔</button>
+    <button id="mode" type="button"></button>
+    <button id="send" type="submit">送出</button>
+  </form>
+  <input id="file" type="file" multiple hidden>
+</div>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const term = $('term'), rowsEl = $('rows'), cursorEl = $('cursor'), box = $('box')
+const root = document.documentElement.style
+const coarse = matchMedia('(pointer:coarse)').matches
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+
+let cur = new URLSearchParams(location.search).get('s') || ''
+let es = null, retry = null
+let cols = 80, rows = 24, lastCursor = null, mouseOn = 0
+let fitOn = stored('remote.fit', coarse && innerWidth < 700)
+let live = stored('remote.live', !coarse)
+let ctrlLatch = false, composing = false
+
+function stored(key, fallback) {
+  try { const v = localStorage.getItem(key); return v === null ? fallback : v === '1' } catch { return fallback }
+}
+function store(key, on) { try { localStorage.setItem(key, on ? '1' : '0') } catch {} }
+
+/* ---------- 顏色 ---------- */
+const BASE16 = ['#1a1a1a','#e06c75','#98c379','#e5c07b','#61afef','#c678dd','#56b6c2','#d6d6d6',
+                '#6b6b70','#ff7b86','#b5e890','#ffd98a','#82c4ff','#e39bf5','#7fdde8','#ffffff']
+const PALETTE = (() => {
+  const out = BASE16.slice()
+  const steps = [0, 95, 135, 175, 215, 255]
+  for (const r of steps) for (const g of steps) for (const b of steps) out.push(`rgb(${r},${g},${b})`)
+  for (let i = 0; i < 24; i++) { const v = 8 + i * 10; out.push(`rgb(${v},${v},${v})`) }
+  return out
+})()
+const color = c => c === null || c === undefined ? null : typeof c === 'number' ? PALETTE[c] : c
+
+/* ---------- 畫面 ---------- */
+// run = [文字, 前景, 背景, 屬性, 格寬]；文字是陣列時每一項固定佔「格寬」格（CJK、emoji、特殊符號）。
+function runNode(run) {
+  const [text, fg = null, bg = null, attrs = 0, width = 0] = run
+  const styled = fg !== null || bg !== null || attrs
+  if (!styled && typeof text === 'string') return document.createTextNode(text)
+  const span = document.createElement('span')
+  let f = color(fg), b = color(bg)
+  if (attrs & 16) { const dark = '#000000', light = '#d6d6d6'; [f, b] = [b || dark, f || light] }
+  if (f) span.style.color = f
+  if (b) { span.style.background = b; span.className = 'b' }
+  if (attrs & 1) span.style.fontWeight = '700'
+  if (attrs & 2) span.style.opacity = '.6'
+  if (attrs & 4) span.style.fontStyle = 'italic'
+  const deco = (attrs & 8 ? 'underline ' : '') + (attrs & 32 ? 'line-through' : '')
+  if (deco) span.style.textDecoration = deco
+  if (typeof text === 'string') { span.textContent = text; return span }
+  for (const cell of text) {
+    const c = document.createElement('span')
+    c.className = 'c'
+    c.style.width = width + 'ch'
+    c.textContent = cell
+    span.appendChild(c)
+  }
+  return span
+}
+function drawRow(i, runs) {
+  const row = rowsEl.children[i]
+  if (!row) return
+  if (!runs.length) { row.replaceChildren(); return }
+  const frag = document.createDocumentFragment()
+  for (const run of runs) frag.appendChild(runNode(run))
+  row.replaceChildren(frag)
+}
+function setSize(w, h) {
+  if (w === cols && h === rows && rowsEl.children.length === h) return
+  cols = w; rows = h
+  root.setProperty('--cols', w)
+  while (rowsEl.children.length > h) rowsEl.lastChild.remove()
+  while (rowsEl.children.length < h) { const r = document.createElement('div'); r.className = 'r'; rowsEl.appendChild(r) }
+  layout()
+}
+function applyFrame(f) {
+  setSize(f.size[0], f.size[1])
+  for (const k in f.rows) drawRow(+k, f.rows[k])
+  mouseOn = f.mouse
+  const [x, y, on] = f.cursor
+  cursorEl.style.display = on ? 'block' : 'none'
+  cursorEl.style.left = x + 'ch'
+  cursorEl.style.top = `calc(${y} * var(--lh))`
+  lastCursor = f.cursor
+  if (term.scrollHeight > term.clientHeight) term.scrollTop = term.scrollHeight   // 鍵盤開著：輸入框在畫面下面
+}
+
+/* ---------- 字級 ---------- */
+const CH_RATIO = (() => {
+  const probe = document.createElement('span')
+  probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:100px Menlo,ui-monospace,monospace'
+  probe.textContent = '0'.repeat(10)
+  document.body.appendChild(probe)
+  const ratio = probe.getBoundingClientRect().width / 1000
+  probe.remove()
+  return ratio || 0.602
+})()
+const FIT_FONT = coarse ? 12 : 13
+function setFont(fs) {
+  root.setProperty('--fs', fs + 'px')
+  root.setProperty('--lh', Math.round(fs * 1.2) + 'px')
+}
+function usableHeight() {
+  // 鍵盤開著時不要把鍵盤算進去，不然每次開鍵盤都會改一次 tmux 大小
+  const app = $('app')
+  const chrome = app.clientHeight - term.clientHeight
+  return Math.max(innerHeight, app.clientHeight) - chrome
+}
+function layout() {
+  if (fitOn) return setFont(FIT_FONT)
+  const w = term.clientWidth / (cols * CH_RATIO), h = usableHeight() / (rows * 1.2)
+  setFont(Math.max(9, Math.min(15, Math.floor(Math.min(w, h) * 2) / 2)))
+}
+function fitSize() {
+  return { cols: Math.floor(term.clientWidth / (FIT_FONT * CH_RATIO)),
+           rows: Math.floor(usableHeight() / Math.round(FIT_FONT * 1.2)) }
+}
+
+/* ---------- 狀態：連得到 mini 嗎、session 在做什麼 ---------- */
+const STALE_MS = 12000                 // mini 每 5 秒送一次心跳：兩次沒到就當斷線
+const STATE_TEXT = { busy: '執行中', ask: '等你選', idle: '閒著', other: '其他畫面' }
+const STATE_TIP = { busy: 'Claude Code 正在跑', ask: '畫面上有選項在等你選（權限確認、問題、選單）',
+                    idle: '輸入框空著，在等你打字', other: '沒看到輸入框：可能開著 /status 這類面板，或 Claude Code 還在啟動' }
+let sessionState = null, ended = false, tmuxOk = true, pollError = ''
+let lastSeen = 0, lastStream = 0, streamFrom = 0, tryingSince = Date.now()
+let tabList = []
+let noteTimer = null
+
+function stateText(st) {
+  if (!st || !st.state) return ''
+  const text = STATE_TEXT[st.state] || st.state
+  return st.bg ? `${text}・背景 ${st.bg} 個 shell` : text
+}
+function hhmm(ms) {
+  const d = new Date(ms)
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+}
+function fresh() { return lastSeen && Date.now() - lastSeen < STALE_MS }
+function streaming() { return es && Date.now() - lastStream < STALE_MS }
+// 目前這個 session 的狀態：串流在動就用串流的（最即時），不然用 5 秒一次的輪詢（串流連不上時也不會停在舊的）
+function currentState() { return streaming() && sessionState || tabList.find(s => s.name === cur) || null }
+function connInfo() {
+  if (!navigator.onLine) return ['bad', '這台沒網路']
+  if (pollError) return ['bad', pollError]
+  if (!lastSeen) {                                                // 剛打開、剛切回來：試超過兩次心跳還沒消息才算連不到
+    const secs = Math.round((Date.now() - tryingSince) / 1000)
+    return secs * 1000 < STALE_MS ? ['', '連線中'] : ['bad', `連不到 mini（${secs} 秒）`]
+  }
+  if (!fresh()) {
+    const secs = Math.round((Date.now() - lastSeen) / 1000)
+    return ['bad', secs < 120 ? `連不到 mini（${secs} 秒）` : `連不到 mini，最後 ${hhmm(lastSeen)}`]
+  }
+  if (cur && !ended && !streaming()) return ['warn', '畫面連線中']
+  if (!tmuxOk) return ['warn', 'tmux 沒回應']
+  return ['ok', '已連線']
+}
+function render() {
+  const [cls, text] = connInfo()
+  const conn = $('conn')
+  conn.className = cls
+  $('connText').textContent = text
+  conn.title = lastSeen ? `最後收到 mini 的消息：${hhmm(lastSeen)}` : ''
+  const ss = $('sstate')
+  const known = fresh() && !pollError
+  const st = known && !ended ? currentState() : null
+  ss.className = ended ? '' : st ? st.state : ''
+  ss.textContent = !cur ? (known ? '沒有開著的 session' : '') : ended ? '這個 session 已結束' : stateText(st)
+  ss.title = st ? `${STATE_TIP[st.state] || ''}（${cols}×${rows}）` : ''
+  drawTabs(known)
+  const waiting = known ? tabList.filter(s => s.name !== cur && s.state === 'ask').length : 0   // 自己這個已經寫在狀態列
+  const head = cur ? cur.replace(/^s-/, '') + ' · ' + (cls === 'ok' || cls === 'warn' ? ss.textContent || text : text) : 'Remote'
+  document.title = (waiting ? `（${waiting} 個等你）` : '') + head
+}
+function flash(text) {
+  const note = $('note')
+  note.textContent = text
+  clearTimeout(noteTimer)
+  noteTimer = setTimeout(() => { note.textContent = '' }, 4000)
+}
+function connect() {
+  clearTimeout(retry)
+  if (es) es.close()
+  es = null
+  if (!cur || document.hidden) return render()
+  ended = false
+  streamFrom = Date.now()
+  lastStream = 0                                                  // 新的串流還沒送東西前不能算「已連線」
+  const stream = es = new EventSource('/remote/stream?s=' + encodeURIComponent(cur))
+  const mine = () => {
+    if (stream !== es) return false
+    lastStream = lastSeen = Date.now()
+    return true
+  }
+  stream.addEventListener('frame', e => {
+    if (!mine()) return
+    tmuxOk = true
+    term.classList.remove('off')
+    applyFrame(JSON.parse(e.data))
+    render()
+  })
+  stream.addEventListener('state', e => {
+    if (!mine()) return
+    sessionState = JSON.parse(e.data)
+    render()
+  })
+  stream.addEventListener('hb', e => {
+    if (!mine()) return
+    tmuxOk = JSON.parse(e.data).tmux !== false
+    render()
+  })
+  stream.addEventListener('gone', () => {
+    if (!mine()) return
+    stream.close(); es = null
+    ended = true
+    sessionState = null
+    term.classList.add('off')
+    render()
+    refreshSessions()
+  })
+  stream.onerror = () => {
+    if (stream !== es) return
+    term.classList.add('off')
+    render()
+    if (stream.readyState === EventSource.CLOSED) { es = null; retry = setTimeout(connect, 3000) }
+  }
+  render()
+}
+async function refreshSessions() {
+  if (document.hidden) return
+  try {
+    const r = await fetch('/remote/sessions', { signal: AbortSignal.timeout(8000) })
+    if (!r.ok) { pollError = (await r.text()).slice(0, 40) || `HTTP ${r.status}`; return render() }
+    const { sessions, suggest } = await r.json()
+    if (suggest) $('newName').placeholder = `名字（小寫英數和 -；空白＝${suggest}）`
+    pollError = ''
+    lastSeen = Date.now()
+    tabList = sessions
+    const names = sessions.map(s => s.name)
+    if (pendingNew && names.includes(pendingNew)) { const n = pendingNew; pendingNew = ''; return select(n) }   // 剛開的：開好就切過去
+    // 只有第一次載入才自動選。看到一半 session 結束不能跳到別的：手上還在打字，字會打進另一個 session
+    if (!cur && names.length) return select(names[0])
+    if (cur && !es && names.includes(cur)) connect()     // 結束後又以同名開回來（Alex 重開）：接回去
+    render()
+  } catch { render() /* 下一輪再試；連不到的話狀態列會自己變紅 */ }
+}
+const tabButtons = new Map()
+function drawTabs(known) {
+  const tabs = $('tabs')
+  const names = tabList.map(s => s.name).join('\n')
+  if (names !== tabs.dataset.names) {                     // 只有名單變了才重建：每秒重畫會吃掉按到一半的點擊
+    tabs.dataset.names = names
+    tabButtons.clear()
+    const frag = document.createDocumentFragment()
+    for (const s of tabList) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      const dot = document.createElement('i')
+      const text = document.createElement('span')
+      text.textContent = s.label
+      b.append(dot, text)
+      b.addEventListener('click', () => { if (s.name !== cur) select(s.name) })
+      tabButtons.set(s.name, b)
+      frag.appendChild(b)
+    }
+    tabs.replaceChildren(frag)
+  }
+  for (const s of tabList) {
+    const b = tabButtons.get(s.name)
+    const st = !known ? null : s.name === cur && !ended ? currentState() : s
+    b.classList.toggle('on', s.name === cur)
+    b.classList.toggle('ask', !!st && st.state === 'ask')
+    b.firstChild.className = 'dot ' + (st && st.state || '')
+    b.title = `${s.name}：${stateText(st) || '不知道'}`
+  }
+}
+function select(name) {
+  if (composing) box.blur()            // 注音組到一半：先讓它在原本的 session 收尾（以前點分頁會 blur，現在按鈕不搶焦點了）
+  queue.length = 0                     // 還沒送出的字是打給上一個 session 的，不能跟過來
+  box.value = ''
+  cur = name
+  sessionState = null                                             // 串流的狀態到之前用分頁上的（currentState）
+  history.replaceState(null, '', '/remote?s=' + encodeURIComponent(name))
+  rowsEl.replaceChildren()
+  cols = rows = 0
+  postFit()
+  connect()
+  focusBox()
+}
+
+/* ---------- 送按鍵（一次一個請求，順序不亂；失敗不重送：字晚到比沒到危險） ---------- */
+const queue = []
+let sending = false
+function enqueue(op) {
+  const last = queue[queue.length - 1]
+  if (op.t !== undefined && last && last.t !== undefined) last.t += op.t
+  else if (op.w !== undefined && last && last.w !== undefined) {
+    last.w = Math.max(-8, Math.min(8, last.w + op.w))
+    if (!last.w) queue.pop()           // 上下抵銷
+  } else queue.push(op)
+  pump()
+}
+function post(path, body) {
+  return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Alex-Remote': '1' },
+                       body: JSON.stringify(body), signal: AbortSignal.timeout(10000) })
+}
+async function pump() {
+  if (sending || !queue.length || !cur) return
+  sending = true
+  const target = cur, ops = queue.splice(0)
+  // 排在後面的字也不送了（前面沒到，後面到了會亂）。但已經切到別的 session 就不關新 session 的事
+  const fail = why => { if (target === cur) queue.length = 0; flash('沒送出：' + why) }
+  try {
+    const r = await post('/remote/input', { s: target, ops })
+    if (!r.ok) fail((await r.text()).slice(0, 60))
+  } catch { fail('連線斷了') }
+  sending = false
+  pump()
+}
+const key = k => enqueue({ k })
+
+/* ---------- 輸入框 ---------- */
+const NAMED = { Escape: 'Escape', Tab: 'Tab', Enter: 'Enter', Backspace: 'BSpace', Delete: 'DC', ArrowUp: 'Up', ArrowDown: 'Down',
+                ArrowLeft: 'Left', ArrowRight: 'Right', Home: 'Home', End: 'End', PageUp: 'PPage', PageDown: 'NPage' }
+// Mac 上終端機的編輯鍵（跟 Ghostty、iTerm2 的預設一樣）→ Claude Code 認得的鍵（2026-11-19 對 2.1.329 實測）
+const CMD_KEYS = { Backspace: 'C-u', Delete: 'C-k', ArrowLeft: 'C-a', ArrowRight: 'C-e', z: 'C-_' }    // ⌘⌫ 刪到行首、⌘⌦ 刪到行尾、⌘←→ 行首／行尾、⌘Z 復原
+const OPT_KEYS = { Backspace: 'M-BSpace', Delete: 'M-d', ArrowLeft: 'M-b', ArrowRight: 'M-f', Enter: 'M-Enter' }   // ⌥⌫ 刪一個字、⌥←→ 跳一個字、⌥Enter 換行
+// 這個按鍵要送給 session 的什麼；null＝不是給終端機的（⌘C、⌘R、⌘T 留給瀏覽器，一般的字走 input）
+function termKey(e) {
+  if (e.metaKey) return e.ctrlKey || e.altKey || e.shiftKey ? null : CMD_KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key] || null
+  if (e.altKey) {
+    if (e.ctrlKey) return null
+    if (OPT_KEYS[e.key]) return OPT_KEYS[e.key]
+    const m = /^Key([A-Z])$/.exec(e.code)                          // ⌥P 換模型、⌥T 思考：Mac 的 ⌥ 字母本來會打出 π、†
+    return m && !e.shiftKey ? 'M-' + m[1].toLowerCase() : null
+  }
+  if (e.ctrlKey) {
+    if (/^[a-zA-Z]$/.test(e.key)) return 'C-' + e.key.toLowerCase()
+    if (e.key === '_' || e.key === '-') return 'C-_'
+    return NAMED[e.key] || null                                    // Ctrl+Enter 送出、Ctrl+方向鍵：跟以前一樣當一般的鍵
+  }
+  if (e.key === 'Enter' && e.shiftKey) return 'M-Enter'
+  if (e.key === 'Tab' && e.shiftKey) return 'BTab'
+  return NAMED[e.key] || null
+}
+function grow() {
+  box.style.height = 'auto'
+  box.style.height = box.scrollHeight + 2 + 'px'
+}
+function flushLive(lineBreak) {
+  if (!live || !box.value) return
+  const text = box.value
+  box.value = ''
+  if (text === '\n' && lineBreak) key('Enter')       // 手機鍵盤的 return 有時不走 keydown
+  else if (text.includes('\n')) enqueue({ p: text, enter: false })   // 拖進來的多行：換行不能變成 Enter，不然會逐行送出
+  else enqueue({ t: text })
+  grow()
+}
+function setLatch(on) { ctrlLatch = on; $('ctrl').classList.toggle('on', on) }
+function submitLine() {
+  const text = box.value
+  box.value = ''
+  grow()
+  if (text) enqueue({ p: text, enter: true })
+  else key('Enter')
+}
+let composeFor = null
+box.addEventListener('compositionstart', () => { composing = true; composeFor = cur })
+box.addEventListener('compositionend', () => {
+  composing = false
+  if (composeFor !== cur) { box.value = ''; return grow() }       // 組字途中換了 session：這些字是打給上一個的，丟掉
+  flushLive()
+})
+box.addEventListener('input', e => {
+  if (composing) return grow()
+  if (ctrlLatch && box.value) {
+    const ch = box.value[0].toLowerCase()
+    box.value = ''
+    setLatch(false)
+    if (/^[a-z]$/.test(ch)) key('C-' + ch)
+    return grow()
+  }
+  flushLive(e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph')
+  grow()
+})
+// 有些手機輸入法的退格沒有 keydown（keyCode 229），框又是空的，input 也不會來
+box.addEventListener('beforeinput', e => {
+  if (e.inputType === 'deleteContentBackward' && !box.value && !composing) { e.preventDefault(); key('BSpace') }
+})
+function onKey(e) {
+  if (e.isComposing || e.keyCode === 229) return
+  const k = termKey(e)
+  if (!k) return
+  if (!live && box.value) {                                       // 整句模式打到一半：編輯鍵（含 ⌘⌫、⌥←）都是編輯這一句
+    if (k === 'Enter') { e.preventDefault(); submitLine() }
+    else if (k === 'Escape') { e.preventDefault(); key('Escape') }
+    return
+  }
+  e.preventDefault()
+  if (!live && k === 'Enter') return submitLine()
+  key(k)
+}
+box.addEventListener('keydown', onKey)
+// 焦點不在輸入框（剛點過分頁、切回這個視窗）時打字：先跳回輸入框再處理，字不會不見
+document.addEventListener('keydown', e => {
+  if (inNewForm(e.target)) return                                 // 正在填「開新的」：字是給那兩格的
+  if (e.target === box || !cur || e.isComposing || /^(Shift|Control|Alt|Meta|CapsLock|Fn)$/.test(e.key)) return
+  if (e.key === 'Escape' && String(getSelection())) {             // 選字之後按 Esc 是要取消選取，不是要打斷 Claude
+    e.preventDefault()
+    return getSelection().removeAllRanges()
+  }
+  if (String(getSelection()) && (e.metaKey || (!isMac && e.ctrlKey && /^[acx]$/i.test(e.key)))) return   // 選了字按 ⌘C（別的系統 Ctrl+C）是要複製；Mac 的 Ctrl+C 還是中斷
+  const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey
+  if (!printable && !termKey(e)) return                            // ⌘C、⌘R 這些是瀏覽器的
+  box.focus({ preventScroll: true })
+  // 一般的字：只把焦點帶回輸入框，這個字不送。焦點不在輸入框時注音還沒接手，第一個鍵會變成英文或數字，
+  // 畫面上剛好是權限確認的話，ㄅ（1）就是按了 Yes。字晚到比打錯地方好
+  if (printable) return e.preventDefault()
+  onKey(e)                                                        // ⌘⌫、Enter、方向鍵這些照送
+})
+box.addEventListener('paste', e => {
+  const cd = e.clipboardData || window.clipboardData
+  if (cd.files && cd.files.length && !cd.getData('text')) { e.preventDefault(); return sendFiles(cd.files) }   // 截圖這類只有檔案的：傳過去
+  if (!live) return                                               // 整句模式：貼進框裡，看過再送
+  const text = cd.getData('text')
+  if (text) { e.preventDefault(); enqueue({ p: text, enter: false }) }
+})
+$('line').addEventListener('submit', e => { e.preventDefault(); submitLine() })
+
+function setLive(on) {
+  live = on
+  store('remote.live', on)
+  document.body.classList.toggle('live', on)
+  $('mode').textContent = on ? '即時' : '整句'
+  $('mode').title = on ? '現在：打一個字送一個字。按一下改成打完一句才送' : '現在：打完一句才送。按一下改成打一個字送一個字'
+  box.placeholder = on ? '直接打字，即時送出' : '打完按送出'
+  box.enterKeyHint = on ? 'enter' : 'send'
+  flushLive()
+}
+$('mode').addEventListener('click', () => { setLive(!live); box.focus({ preventScroll: true }) })
+
+/* ---------- 傳檔：這台的檔案 → mini 上這個 session 的工作目錄，路徑打進輸入框、不送出 ---------- */
+const MAX_UPLOAD = 2 * 1024 ** 3
+let uploading = false
+function uploadOne(file, target) {
+  return new Promise(resolve => {
+    const x = new XMLHttpRequest()                                // fetch 看不到上傳進度
+    x.open('POST', '/remote/upload?' + new URLSearchParams({ s: target, name: file.name }))
+    x.setRequestHeader('Content-Type', 'application/octet-stream')
+    x.setRequestHeader('X-Alex-Remote', '1')
+    x.upload.onprogress = e => { if (e.lengthComputable && e.total) flash(`傳送 ${file.name}：${Math.floor(e.loaded * 100 / e.total)}%`) }
+    x.onload = () => {
+      if (x.status === 200) { try { return resolve(JSON.parse(x.responseText)) } catch {} }
+      resolve({ error: (x.responseText || String(x.status)).slice(0, 80) })
+    }
+    x.onerror = () => resolve({ error: '連線斷了' })
+    x.send(file)
+  })
+}
+const shellPath = p => /\s/.test(p) ? `"${p}"` : p
+function putPaths(paths, target) {
+  const text = paths.map(shellPath).join(' ') + ' '
+  if (target !== cur) return false                                // 傳的時候換了分頁：不要打進別的 session
+  if (!live) { box.value += (box.value && !/\s$/.test(box.value) ? ' ' : '') + text; grow(); return true }
+  // 畫面在等你選時路徑裡的數字會被當成選項。只信即時串流的狀態：分頁輪詢留下的可能是幾秒前的
+  const st = streaming() && sessionState
+  if (!st || (st.state !== 'idle' && st.state !== 'busy')) return false
+  enqueue({ t: text })
+  return true
+}
+async function sendFiles(list) {
+  const files = Array.from(list || [])
+  if (!files.length) return
+  if (!cur) return flash('先選一個 session')
+  if (uploading) return flash('還在傳上一批')
+  const target = cur, paths = []
+  let failed = ''
+  uploading = true
+  $('up').disabled = true
+  for (const f of files) {
+    if (f.size > MAX_UPLOAD) { failed = `${f.name} 太大，上限 2 GB`; break }
+    const r = await uploadOne(f, target)
+    if (r.error) { failed = `${f.name} 沒傳成：${r.error}`; break }
+    paths.push(r.path)
+  }
+  uploading = false
+  $('up').disabled = false
+  if (!paths.length) return flash(failed)
+  const typed = putPaths(paths, target)
+  const parts = paths[0].split('/'), dir = parts[parts.length - 2] || '/'    // 狀態列很窄：完整路徑在輸入框裡
+  const where = (paths.length === 1 ? parts[parts.length - 1] : `${paths.length} 個檔`) + ` → ${dir}/`
+  flash((failed ? failed + '；' : '') + `傳好了：${where}` + (typed ? '' : '（路徑沒打進輸入框）'))
+}
+$('up').addEventListener('click', () => { if (!uploading) $('file').click() })
+$('file').addEventListener('change', e => { sendFiles(e.target.files); e.target.value = ''; focusBox() })
+const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')
+addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } })
+addEventListener('drop', e => {
+  if (!hasFiles(e)) return                                        // 拖進來的文字照舊進輸入框
+  e.preventDefault()
+  const dirs = Array.from(e.dataTransfer.items || []).some(it => it.webkitGetAsEntry && it.webkitGetAsEntry()?.isDirectory)
+  if (dirs) return flash('資料夾傳不了，先壓成 zip')
+  sendFiles(e.dataTransfer.files)
+})
+
+/* ---------- 焦點：打字一律進輸入框 ---------- */
+function inNewForm(el) { return !!(el && el.closest && el.closest('#newForm')) }
+function focusBox() {
+  if (coarse || inNewForm(document.activeElement) || document.activeElement === box || String(getSelection())) return   // 手機不要自己跳出鍵盤；正在選字要複製就別搶
+  box.focus({ preventScroll: true })
+}
+// 所有按鈕都不搶焦點：按完分頁、貼合、按鍵列，打字還是進輸入框（手機的鍵盤也不會收起來）
+for (const el of [$('bar'), $('keys'), $('line')]) {
+  for (const type of ['pointerdown', 'mousedown']) el.addEventListener(type, e => { if (e.target.closest('button')) e.preventDefault() })
+}
+addEventListener('focus', focusBox)                                // 從別的 app 切回來
+
+/* ---------- 開新的 session ---------- */
+let pendingNew = ''
+function showNew(on) {
+  $('newForm').hidden = !on
+  $('new').classList.toggle('on', on)
+  if (on) $('newName').focus({ preventScroll: true })
+  else focusBox()
+}
+$('new').addEventListener('click', () => showNew($('newForm').hidden))
+$('newCancel').addEventListener('click', () => showNew(false))
+$('newForm').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); showNew(false) } })
+$('newForm').addEventListener('submit', async e => {
+  e.preventDefault()
+  const go = $('newGo')
+  if (go.disabled) return
+  go.disabled = true
+  flash('開 session 中…')
+  try {
+    const r = await post('/remote/new', { name: $('newName').value.trim(), folder: $('newFolder').value.trim() })
+    if (!r.ok) { flash('沒開：' + (await r.text()).slice(0, 120)); return }
+    const out = await r.json()
+    flash(`${out.resumed ? '接回' : '開了'} ${out.name}${out.cwd ? '（' + out.cwd + '）' : ''}，Discord 討論串也開好了`)
+    $('newName').value = ''; $('newFolder').value = ''
+    showNew(false)
+    pendingNew = out.s
+    refreshSessions()
+  } catch { flash('沒開：連線斷了') } finally { go.disabled = false }
+})
+
+/* ---------- 按鍵列 ---------- */
+const keysEl = $('keys')
+keysEl.addEventListener('click', e => {
+  const b = e.target.closest('button')
+  if (!b) return
+  if (b.id === 'ctrl') { setLatch(!ctrlLatch); return }
+  if (b.dataset.k) key(b.dataset.k)
+  else if (b.dataset.t) enqueue({ t: b.dataset.t })
+})
+
+/* ---------- 捲動：Claude Code 自己管對話捲動，滾輪和上下滑都轉給它 ---------- */
+let wheelAcc = 0
+term.addEventListener('wheel', e => {
+  if (e.ctrlKey) return                                           // 觸控板縮放
+  e.preventDefault()
+  wheelAcc += e.deltaY * (e.deltaMode === 1 ? 16 : 1)
+  const n = Math.trunc(wheelAcc / 40)
+  if (n) { wheelAcc -= n * 40; enqueue({ w: Math.max(-8, Math.min(8, n)) }) }
+}, { passive: false })
+let touchY = null
+term.addEventListener('touchstart', e => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null }, { passive: true })
+term.addEventListener('touchmove', e => {
+  if (touchY === null || e.touches.length !== 1) return
+  const step = 24, dy = touchY - e.touches[0].clientY
+  const n = Math.trunc(dy / step)
+  if (n) { touchY -= n * step; enqueue({ w: Math.max(-8, Math.min(8, n)) }) }
+}, { passive: true })
+term.addEventListener('click', () => {
+  if (String(getSelection())) return                              // 正在選字要複製就別搶
+  if (live || !coarse) box.focus({ preventScroll: true })         // 手機的整句模式點畫面不跳鍵盤（要捲動、看字）
+})
+
+/* ---------- 貼合 ---------- */
+async function postFit() {
+  if (!cur || !fitOn || document.hidden) return
+  try { await post('/remote/fit', { s: cur, ...fitSize() }) } catch { /* 下一輪續約再試 */ }
+}
+function setFit(on) {
+  fitOn = on
+  store('remote.fit', on)
+  $('fit').classList.toggle('on', on)
+  layout()
+}
+$('fit').addEventListener('click', async () => {
+  setFit(!fitOn)
+  if (fitOn) return postFit()
+  try { await post('/remote/fit', { s: cur, off: true }) } catch { flash('沒還原，30 秒後會自動還原') }
+})
+setInterval(postFit, 10000)
+
+/* ---------- 視窗 ---------- */
+function syncViewport() {
+  const vv = window.visualViewport
+  if (!vv) return
+  $('app').style.height = vv.height + 'px'
+  if (vv.offsetTop) scrollTo(0, 0)
+  if (term.scrollHeight > term.clientHeight) term.scrollTop = term.scrollHeight
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', syncViewport); visualViewport.addEventListener('scroll', syncViewport) }
+let lastWidth = innerWidth
+addEventListener('resize', () => {
+  if (fitOn && innerWidth !== lastWidth) postFit()               // 只有橫豎屏轉換才重算；鍵盤開關不算
+  lastWidth = innerWidth
+  layout()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (es) es.close(); es = null; clearTimeout(retry); return }   // 看不到就不要讓 mini 一直抓畫面
+  lastSeen = lastStream = 0                                       // 回來時先寫「連線中」，不要拿藏起來那段時間說連不到
+  tryingSince = Date.now()
+  postFit()
+  connect()
+  refreshSessions()
+  focusBox()
+})
+addEventListener('online', () => { connect(); refreshSessions() })
+addEventListener('offline', render)
+// 筆電睡醒、換網路：舊連線看起來還開著，其實早就沒東西了。超過兩次心跳沒消息就重連
+setInterval(() => {
+  if (cur && !ended && !document.hidden && Date.now() - Math.max(lastStream, streamFrom) > STALE_MS) connect()
+  render()
+}, 1000)
+
+/* ---------- 開始 ---------- */
+setLive(live)
+setFit(fitOn)
+grow()
+syncViewport()
+if (cur) { postFit(); connect() }
+refreshSessions()
+setInterval(refreshSessions, 5000)
+focusBox()
+</script>
+</body>
+</html>

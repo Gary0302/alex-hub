@@ -1,0 +1,52 @@
+#!/bin/bash
+# alex-session — Alex 常駐 Claude Code session 的啟動腳本。由 supervisor 在 tmux 裡開。
+# 不要直接在 SSH 裡跑：SSH session 拿不到 login keychain，claude 會像沒登入。
+HUB="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export LANG=en_US.UTF-8
+# prompt（session/CLAUDE.md）裡的指令用 $ALEX_HUB 指到這個 repo，不寫死安裝位置
+export ALEX_HUB="$HUB"
+# 結束時不要把對話轉到背景、分出新的 session id（不然下次接回的是舊的那份，hub/claude_live.py 有說明）
+export CLAUDE_CODE_DISABLE_BG_EXIT_HANDOFF=1
+cd "$HUB/session" || exit 1
+
+# Claude Code 設定從範本產生（hook 要這台的絕對路徑；路徑錯＝guard 無聲失效）。產生不了就不開 Alex，supervisor 會在 Discord 講
+"$HUB/.venv/bin/python" "$HUB/hub/setup.py" settings || { echo "alex-session：設定產生失敗，不開 Alex" >&2; exit 1; }
+
+# 開機時網路常常還沒好：Discord plugin 登入失敗就直接結束、不會重試（2026-11-18 連三次，Alex 一天多收不到 Discord）。
+# 等 discord.com 查得到再開，最多 3 分鐘；還是不行就照開（supervisor 會發現 plugin 不在、再重開一次）
+SECONDS=0
+while (( SECONDS < 180 )); do
+  "$HUB/.venv/bin/python" -c 'import socket; socket.getaddrinfo("discord.com", 443)' 2>/dev/null && break
+  sleep 5
+done
+
+# owner 回覆 session 請求的話不送進 Alex：plugin 更新會蓋掉補丁，所以每次開之前補一次（補過的不動；失敗照開）
+"$HUB/.venv/bin/python" "$HUB/hub/plugin_patch.py" || true
+
+# owner 2026-10-26：信任 Alex，不要逐一確認（等同他的 `claude -x`）。
+# deny 規則、SQL 閘門 hook、密鑰 hook 在這個模式下照樣生效。
+# 模型／effort 從 config.json 讀（Discord 的 /model、/effort 會改它），重開時才不會被寫死的值蓋回去
+read_setting() { "$HUB/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); from hub import common; print(common.setting(sys.argv[2]))' "$HUB" "$1"; }
+args=(
+  --dangerously-skip-permissions
+  --channels plugin:discord@claude-plugins-official
+  --dangerously-load-development-channels server:alex_events
+  --model "$(read_setting alex_model)"
+  --effort "$(read_setting alex_effort)"
+)
+while IFS= read -r dir; do
+  [[ -n "$dir" && -d "$dir" ]] && args+=(--add-dir "$dir")
+done < <("$HUB/.venv/bin/python" -c 'import json,sys; [print(p.get("path","")) for p in json.load(open(sys.argv[1])).values()]' "$HUB/projects.json")
+
+# 對話檔太大就開新的（common.alex_transcript_oversized，查不了就當沒有）；
+# 其餘接回上一段對話：supervisor 記著 Alex 上次用的 session id（照 ~/.claude/sessions/<pid>.json），
+# 用它接回才不會被同資料夾裡別的對話（轉到背景的、別人開的）搶走；沒記到才用 --continue，都沒有就開新的
+rid="$("$HUB/.venv/bin/python" "$HUB/hub/supervisor.py" resume-id 2>/dev/null)"
+if "$HUB/.venv/bin/python" -c 'import sys; sys.path.insert(0, sys.argv[1]); from hub import common; sys.exit(0 if common.alex_transcript_oversized() else 1)' "$HUB"; then
+  claude "${args[@]}"
+elif [[ "$rid" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+  claude --resume "$rid" "${args[@]}" || claude --continue "${args[@]}" || claude "${args[@]}"
+else
+  claude --continue "${args[@]}" || claude "${args[@]}"
+fi

@@ -1,0 +1,22 @@
+{
+  "example": {
+    "name": "範例專案",
+    "repo": "your-org/your-app",
+    "path": "/Users/you/code/your-app",
+    "guide": "projects/example/GUIDE.md",
+    "watcher": {
+      "label": "app.your-app.watcher",
+      "state": "~/.config/your-app/watcher-state.json",
+      "log": "~/Library/Logs/your-app-watcher.log"
+    },
+    "issues": {"label": "autofix", "branch_prefix": "autofix/"},
+    "merge": {"deploy_status": "Vercel"},
+    "check": {"python": "/usr/bin/python3", "script": "projects/example/check.py"},
+    "feedback": {"plugin": "projects.example.feedback"},
+    "secrets": ["~/.config/your-app/env"],
+    "guard_hooks": [
+      {"matcher": "Bash|Write|Edit|NotebookEdit", "command": "/Users/you/code/your-app/.venv/bin/python /Users/you/code/your-app/.claude/hooks/guard_sql.py"}
+    ],
+    "protected": true
+  }
+}

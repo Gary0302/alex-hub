@@ -1,0 +1,85 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob",
+      "TodoWrite",
+      "Agent",
+      "Task",
+      "Bash(git log)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git blame *)",
+      "Bash(git grep *)",
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git fetch *)",
+      "Bash(ls *)",
+      "Bash(wc *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr checks *)",
+      "mcp__alex_events__claim_issue",
+      "mcp__alex_events__post_issue_report",
+      "mcp__alex_events__propose_user_reply",
+      "mcp__alex_events__open_session",
+      "mcp__alex_events__list_threads",
+      "mcp__alex_events__hide_thread",
+      "mcp__alex_events__offer_forward",
+      "mcp__plugin_discord_discord__reply",
+      "mcp__plugin_discord_discord__react",
+      "mcp__plugin_discord_discord__edit_message",
+      "mcp__plugin_discord_discord__fetch_messages",
+      "mcp__plugin_connect_connect__codex_ask",
+      "mcp__plugin_connect_connect__codex_threads",
+      "mcp__plugin_connect_connect__codex_history"
+    ],
+    "deny": [
+      "Bash(gh pr merge *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push origin main *)",
+      "Bash(git push origin HEAD:main *)",
+      "Bash(vercel *)",
+      "Bash(npx vercel *)",
+      "Read(/{{HOME}}/.config/**)",
+      "Read(/{{HOME}}/.claude/channels/*/.env)",
+      "Read(/{{HOME}}/.claude/channels/*/access.json)",
+      "Read(/{{HOME}}/.claude/channels/*/approved/**)",
+      "Read(**/.env)",
+      "Read(**/.env.*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{HUB}}/.venv/bin/python {{HUB}}/hub/guard_secrets.py",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{HUB}}/.venv/bin/python {{HUB}}/hub/guard_outbound.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "discord@claude-plugins-official": true
+  }
+}

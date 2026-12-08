@@ -1,0 +1,48 @@
+#!/bin/bash
+# gui-run — 在 GUI 登入 session（launchd gui/<uid>）裡跑一個指令，等它結束、印出輸出。
+#
+# 為什麼需要：SSH 進來的 session 拿不到 login keychain（`security` 會說
+# "User interaction is not allowed"），所以 claude、gh、git https 在 SSH 裡全部
+# 看起來像沒登入。同一個指令丟進 gui/<uid> 跑就正常。
+#
+# 用法：bin/gui-run [--timeout 秒] <指令...>     （指令會交給 zsh 執行）
+set -euo pipefail
+
+timeout=600
+if [[ "${1:-}" == "--timeout" ]]; then timeout="$2"; shift 2; fi
+[[ $# -gt 0 ]] || { echo "用法：gui-run [--timeout 秒] <指令...>" >&2; exit 2; }
+
+label="local.alexhub.guirun.$$"
+dir=$(mktemp -d /tmp/gui-run.XXXXXX)
+trap 'launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true; rm -rf "$dir"' EXIT
+
+printf '%s\n' "$*" > "$dir/cmd"
+cat > "$dir/run.sh" <<EOF
+#!/bin/zsh
+export PATH="\$HOME/.bun/bin:\$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export LANG=en_US.UTF-8
+cd "$PWD"
+/bin/zsh "$dir/cmd" > "$dir/out" 2>&1
+echo \$? > "$dir/rc"
+EOF
+chmod +x "$dir/run.sh"
+cat > "$dir/job.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key><array><string>$dir/run.sh</string></array>
+  <key>RunAtLoad</key><true/>
+  <!-- 讓 tmux 這類自己 daemonize 的子行程活過這個臨時 job -->
+  <key>AbandonProcessGroup</key><true/>
+</dict></plist>
+EOF
+
+launchctl bootstrap "gui/$(id -u)" "$dir/job.plist"
+for ((i = 0; i < timeout; i++)); do
+  [[ -f "$dir/rc" ]] && break
+  sleep 1
+done
+[[ -f "$dir/out" ]] && cat "$dir/out"
+if [[ ! -f "$dir/rc" ]]; then echo "gui-run: 逾時（${timeout}s）" >&2; exit 124; fi
+exit "$(cat "$dir/rc")"
